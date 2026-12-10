@@ -23,3 +23,43 @@ pub fn screen_size() Size {
 		height: height
 	}
 }
+
+// screen_bounds returns the combined bounds of all outputs.
+pub fn screen_bounds() Rect {
+	mut x := 0
+	mut y := 0
+	mut width := 0
+	mut height := 0
+	linux_check(C.vrobot_linux_screen_bounds(&x, &y, &width, &height))
+	return Rect{
+		x:      x
+		y:      y
+		width:  width
+		height: height
+	}
+}
+
+fn capture_region(region Rect) ScreenCapture {
+	mut width := 0
+	mut height := 0
+	mut scale := f64(1)
+	pixels_ptr := C.vrobot_linux_capture_area(region.x, region.y, region.width, region.height, &width, &height,
+		&scale)
+	if isnil(pixels_ptr) {
+		panic('vrobot: ${linux_last_error()}')
+	}
+	length := width * height * 4
+	mut pixels := []u8{len: length}
+	unsafe {
+		vmemcpy(pixels.data, pixels_ptr, int(length))
+	}
+	C.vrobot_linux_capture_free(pixels_ptr)
+	return ScreenCapture{
+		width:    width
+		height:   height
+		pixels:   pixels
+		origin_x: region.x
+		origin_y: region.y
+		scale:    if scale > 0 { scale } else { 1 }
+	}
+}

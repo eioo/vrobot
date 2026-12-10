@@ -11,6 +11,9 @@ fn C.vrobot_linux_pointer_move(x int, y int) int
 fn C.vrobot_linux_pointer_button(button int, pressed int) int
 fn C.vrobot_linux_cursor_pos(x &int, y &int) int
 fn C.vrobot_linux_screen_size(width &int, height &int) int
+fn C.vrobot_linux_screen_bounds(x &int, y &int, width &int, height &int) int
+fn C.vrobot_linux_capture_area(x int, y int, width int, height int, out_width &int, out_height &int, out_scale &f64) voidptr
+fn C.vrobot_linux_capture_free(pixels voidptr)
 fn C.vrobot_linux_pixel_color(x int, y int, r &int, g &int, b &int) int
 fn C.vrobot_linux_last_error() &char
 

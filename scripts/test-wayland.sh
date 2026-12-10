@@ -10,13 +10,15 @@ command -v v >/dev/null 2>&1 || {
 }
 
 pixel=0
+locate=0
 click=0
 for arg in "$@"; do
 	case "$arg" in
 	--pixel) pixel=1 ;;
+	--locate) locate=1 ;;
 	--click) click=1 ;;
 	*)
-		echo "usage: $0 [--pixel] [--click]" >&2
+		echo "usage: $0 [--pixel] [--locate] [--click]" >&2
 		exit 2
 		;;
 	esac
@@ -30,4 +32,4 @@ echo "== unit tests =="
 v test .
 
 echo "== Wayland smoke test =="
-VROBOT_TEST_PIXEL="$pixel" VROBOT_TEST_CLICK="$click" v run examples/smoke.v
+VROBOT_TEST_PIXEL="$pixel" VROBOT_TEST_LOCATE="$locate" VROBOT_TEST_CLICK="$click" v run examples/smoke.v

@@ -15,6 +15,10 @@ typedef struct {
     gboolean pointer_ready;
     int screen_width;
     int screen_height;
+    int workspace_x;
+    int workspace_y;
+    int workspace_width;
+    int workspace_height;
     char error[512];
 } VrobotState;
 

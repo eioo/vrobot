@@ -21,3 +21,12 @@ pub:
 	x int
 	y int
 }
+
+// Rect describes a rectangular screen region in global coordinates.
+pub struct Rect {
+pub:
+	x      int
+	y      int
+	width  int
+	height int
+}
