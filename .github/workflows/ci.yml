@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            os: ubuntu-latest
+          - name: Windows
+            os: windows-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install V
+        uses: vlang/setup-v@v1.4
+        with:
+          version: 0.5.3
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libei-dev libglib2.0-dev pkg-config
+
+      - name: Check formatting
+        if: runner.os == 'Linux'
+        run: v fmt -verify .
+
+      - name: Vet
+        run: v vet .
+
+      - name: Run unit tests
+        run: v test .
+
+      - name: Build smoke test (Linux)
+        if: runner.os == 'Linux'
+        run: v -o /tmp/vrobot-smoke examples/smoke.v
+
+      - name: Build smoke test (Windows)
+        if: runner.os == 'Windows'
+        run: v -o vrobot-smoke.exe examples/smoke.v

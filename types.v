@@ -1,20 +1,23 @@
 module vrobot
 
-struct Color {
+// Color is an RGB color value in the 0..255 range.
+pub struct Color {
 pub:
-  r int
-  g int
-  b int
+	r int
+	g int
+	b int
 }
 
-struct Size {
+// Size describes a width and height in pixels.
+pub struct Size {
 pub:
-  width int
-  height int
+	width  int
+	height int
 }
 
-struct Point {
+// Point describes a screen position in global coordinates.
+pub struct Point {
 pub:
-  x int
-  y int
+	x int
+	y int
 }

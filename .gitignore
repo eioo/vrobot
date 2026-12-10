@@ -1,2 +1,5 @@
 vrobot.exe
-vrobot
+examples/basic
+examples/clicks
+examples/smoke
+*.so

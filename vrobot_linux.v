@@ -1,0 +1,27 @@
+module vrobot
+
+#flag linux -I @VMODROOT/c
+#flag linux @VMODROOT/c/vrobot_eis.c
+#flag linux @VMODROOT/c/vrobot_cursor.c
+#flag linux @VMODROOT/c/vrobot_screenshot.c
+#pkgconfig gio-2.0 gio-unix-2.0 libei-1.0
+#include "vrobot_wayland.h"
+
+fn C.vrobot_linux_pointer_move(x int, y int) int
+fn C.vrobot_linux_pointer_button(button int, pressed int) int
+fn C.vrobot_linux_cursor_pos(x &int, y &int) int
+fn C.vrobot_linux_screen_size(width &int, height &int) int
+fn C.vrobot_linux_pixel_color(x int, y int, r &int, g &int, b &int) int
+fn C.vrobot_linux_last_error() &char
+
+fn linux_last_error() string {
+	unsafe {
+		return C.vrobot_linux_last_error().vstring()
+	}
+}
+
+fn linux_check(result int) {
+	if result < 0 {
+		panic('vrobot: ${linux_last_error()}')
+	}
+}

@@ -1,141 +1,221 @@
 # vrobot
 
-⚠ _Work in progress. Only Windows is supported._
+Cross-platform desktop automation for the [V programming language](https://vlang.io).
+Control the mouse and read screen information on Windows and KDE Plasma Wayland.
 
-Basic desktop automation functions for V lang. PRs welcome :)
+![V](https://img.shields.io/badge/V-0.5.3%2B-blue)
+![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20KDE%20Wayland-lightgrey)
+![License](https://img.shields.io/badge/license-MIT-green)
 
-## Plans
+## Overview
 
-- [x] Add more mouse easing functions, currently it only has linear
-- [ ] Screen related functions
-  - [x] `screen_size()`
-  - [x] `pixel_color()`
-  - [ ] `locate_on_screen()` For colors and images
-- [ ] Keyboard simulation and hooks
-- [ ] Linux support, not priority currently
+vrobot provides a small, dependency-free API for desktop automation:
 
-All ideas are welcome!
+- Read and move the cursor.
+- Click, double-click, and drag with the left, right, or middle button.
+- Animate mouse movement with 31 easing functions.
+- Read the screen size and the color of individual pixels.
 
-## Example
+The Linux backend uses native KDE Plasma 6 protocols. It does **not** shell out
+to `ydotool`, `xdotool`, or similar tools.
 
-```go
-import vrobot
+## Features
 
-// Print mouse position
-pos := vrobot.mouse_pos()
-println('Mouse position: $pos.x, $pos.y')
+| Feature | Windows | KDE Plasma Wayland |
+| --- | --- | --- |
+| Mouse position | Yes | Yes |
+| Absolute and relative movement | Yes | Yes |
+| Smooth movement / easing | Yes | Yes |
+| Clicks and drags | Yes | Yes |
+| Screen size | Yes | Yes |
+| Pixel color | Yes | Yes, requires KWin permission |
+| Keyboard simulation | Planned | Planned |
 
-// Print pixel color at (100, 100)
-color := vrobot.pixel_color(100, 100)
-println('Pixel color is: ($color.r, $color.g, $color.b)')
+## Platform support
 
-// Print screen resolution
-screen := vrobot.screen_size()
-println('Screen size: $screen.width, $screen.height')
+| Platform | Status | Input | Screen |
+| --- | --- | --- | --- |
+| Windows 10/11 | Supported | Win32 (`mouse_event`, `SetCursorPos`) | GDI |
+| KDE Plasma 6 Wayland | Supported | KWin EIS + libei | KWin ScreenShot2 |
+| Other Wayland compositors | Not yet | — | — |
+| Linux X11 | Not yet | — | — |
 
-// Moves mouse twice and returns to starting position
-vrobot.move_mouse(pos.x + 100, pos.y + 100)
-vrobot.move_mouse_smooth_rel(-100, -100, 500, 'linear')
+## Requirements
 
-// Drags from (100, 100) to (150, 150) with left click
-vrobot.move_mouse(100, 100)
-vrobot.drag(150, 150)
+### Windows
+
+No additional dependencies. The Win32 libraries are part of the operating
+system.
+
+### Linux (KDE Plasma 6 Wayland)
+
+The Linux backend links against GLib/GIO and libei. Install the development
+packages before building:
+
+```sh
+# Debian / Ubuntu
+sudo apt install libei-dev libglib2.0-dev pkg-config
+
+# Fedora
+sudo dnf install libei-devel glib2-devel pkgconf
 ```
 
-🖱️ Valid mouse buttons are: `left`, `right`, `middle`
+The module uses V's `#pkgconfig` directive, so no manual linker flags are
+needed.
 
-## Functions
+## Quick start
+
+```v
+import vrobot
+
+fn main() {
+	// Cursor position
+	pos := vrobot.mouse_pos()
+	println('Mouse position: ${pos.x}, ${pos.y}')
+
+	// Screen information
+	screen := vrobot.screen_size()
+	println('Screen size: ${screen.width}x${screen.height}')
+
+	color := vrobot.pixel_color(100, 100)
+	println('Pixel color: (${color.r}, ${color.g}, ${color.b})')
+
+	// Move 100px right and down, then animate back.
+	vrobot.move_mouse(pos.x + 100, pos.y + 100)
+	vrobot.move_mouse_smooth_rel(-100, -100, 500, 'ease_in_out_quad')
+
+	// Drag from the current position to (150, 150).
+	vrobot.move_mouse(100, 100)
+	vrobot.drag(150, 150)
+}
+```
+
+Valid mouse buttons are `left`, `right`, and `middle`.
+
+## API
 
 ### Mouse
 
-#### `mouse_pos() { x, y int }`
-
-Returns struct with current mouse position.
-
-#### `click(button string)`
-
-Clicks with mouse.
-
-#### `double_click(button string)`
-
-Double clicks.
-
-#### `drag(x, y int)`
-
-Drags mouse (left) to specified position.
-
-#### `drag_rel(offset_x, offset_y int)`
-
-Drags mouse (left) relative to current position.
-
-#### `move_mouse(x, y int)`
-
-Moves mouse to x, y.
-
-#### `move_mouse_rel(offset_x, offset_y)`
-
-Moves mouse relative to current position.
-
-#### `move_mouse_smooth(x, y, duration_ms int, tween string)`
-
-Moves mouse smoothly to dest_x, dest_y in duration_ms.
-
-See list of available tweens below.
-
-#### `move_mouse_smooth_rel(offset_x, offset_y, duration_ms int, tween string)`
-
-Moves mouse smoothly, relative to current position in duration_ms.
-
-See list of available tweens below.
+| Function | Description |
+| --- | --- |
+| `mouse_pos() Point` | Returns the current cursor position. |
+| `move_mouse(x int, y int)` | Moves the cursor to `(x, y)`. |
+| `move_mouse_rel(offset_x int, offset_y int)` | Moves the cursor by an offset. |
+| `move_mouse_smooth(x int, y int, duration_ms int, tween string)` | Moves the cursor over `duration_ms` using a named tween. |
+| `move_mouse_smooth_rel(offset_x int, offset_y int, duration_ms int, tween string)` | Smoothly moves the cursor by an offset. |
+| `click(button string)` | Presses and releases a mouse button. |
+| `double_click(button string)` | Performs two consecutive clicks. |
+| `drag(x int, y int)` | Holds the left button while moving to `(x, y)`. |
+| `drag_rel(offset_x int, offset_y int)` | Holds the left button while moving by an offset. |
 
 ### Screen
 
-#### `screen_size() { width, height, int }`
+| Function | Description |
+| --- | --- |
+| `screen_size() Size` | Returns the size of the largest screen in pixels. |
+| `pixel_color(x int, y int) Color` | Returns the color of the pixel at `(x, y)`. |
 
-Returns screen size in pixels.
+### Types
 
-#### `pixel_color(x, y int) { r, g, b int }`
+| Type | Fields |
+| --- | --- |
+| `Point` | `x int`, `y int` |
+| `Size` | `width int`, `height int` |
+| `Color` | `r int`, `g int`, `b int` |
 
-Returns pixel color at x, y.
+## Easing functions
 
-## Available mouse tweens
+The `tween` argument of `move_mouse_smooth` and `move_mouse_smooth_rel` accepts:
 
-You can preview tweens here: https://easings.net/
+`linear`, `ease_in_quad`, `ease_out_quad`, `ease_in_out_quad`,
+`ease_in_cubic`, `ease_out_cubic`, `ease_in_out_cubic`,
+`ease_in_quart`, `ease_out_quart`, `ease_in_out_quart`,
+`ease_in_quint`, `ease_out_quint`, `ease_in_out_quint`,
+`ease_in_sine`, `ease_out_sine`, `ease_in_out_sine`,
+`ease_in_expo`, `ease_out_expo`, `ease_in_out_expo`,
+`ease_in_circ`, `ease_out_circ`, `ease_in_out_circ`,
+`ease_in_elastic`, `ease_out_elastic`, `ease_in_out_elastic`,
+`ease_in_back`, `ease_out_back`, `ease_in_out_back`,
+`ease_in_bounce`, `ease_out_bounce`, `ease_in_out_bounce`.
 
-- `linear`
-- `ease_in_quad`
-- `ease_out_quad`
-- `ease_in_out_quad`
-- `ease_in_cubic`
-- `ease_out_cubic`
-- `ease_in_out_cubic`
-- `ease_in_quart`
-- `ease_out_quart`
-- `ease_in_out_quart`
-- `ease_in_quint`
-- `ease_out_quint`
-- `ease_in_out_quint`
-- `ease_in_sine`
-- `ease_out_sine`
-- `ease_in_out_sine`
-- `ease_in_expo`
-- `ease_out_expo`
-- `ease_in_out_expo`
-- `ease_in_circ`
-- `ease_out_circ`
-- `ease_in_out_circ`
-- `ease_in_elastic`
-- `ease_out_elastic`
-- `ease_in_out_elastic`
-- `ease_in_back`
-- `ease_out_back`
-- `ease_in_out_back`
-- `ease_in_bounce`
-- `ease_out_bounce`
-- `ease_in_out_bounce`
+Preview the curves at [easings.net](https://easings.net/). An unknown tween
+name causes a panic.
+
+## Linux notes
+
+### KWin screenshot permission
+
+KWin restricts `org.kde.KWin.ScreenShot2` to authorized executables. Cursor
+movement, clicks, `mouse_pos()`, and `screen_size()` work without permission.
+`pixel_color()` requires it.
+
+Create a desktop file whose `Exec` points to the executable that uses vrobot:
+
+```ini
+[Desktop Entry]
+Type=Application
+Name=vrobot app
+Exec="/absolute/path/to/your/app"
+NoDisplay=true
+X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2
+```
+
+For the repository's smoke test this is automated:
+
+```sh
+./scripts/allow-kwin-screenshot.sh examples/smoke
+```
+
+The script builds the executable if needed, writes the desktop file under
+`~/.local/share/applications/`, and refreshes KDE's service cache with
+`kbuildsycoca6`. No KWin restart is required.
+
+### Limitations
+
+- Input injection uses KWin's EIS endpoint. GNOME, wlroots compositors, and X11
+  use different protocols and are not supported yet.
+- `screen_size()` returns the size of the largest output, not the combined
+  workspace. Mouse coordinates are global logical coordinates.
+- `pixel_color()` captures a real KWin screenshot, so it is slower than the
+  Windows GDI implementation.
+
+## Testing
+
+Unit tests run on any platform:
+
+```sh
+v test .
+```
+
+The Linux smoke test checks screen size, cursor movement, and optionally pixel
+color and clicking:
+
+```sh
+./scripts/test-wayland.sh           # unit tests + cursor move/position
+./scripts/test-wayland.sh --click   # also test a left click
+./scripts/test-wayland.sh --pixel   # also test pixel_color
+```
+
+The smoke test moves the cursor by 20 pixels and restores it. `--pixel` requires
+the KWin permission described above.
+
+## Roadmap
+
+- [ ] `locate_on_screen()` for colors and images
+- [ ] Keyboard simulation and hooks
+- [ ] GNOME Wayland support
+- [ ] wlroots Wayland support (Sway, Hyprland, ...)
+- [ ] Linux X11 support
+
+Contributions are welcome.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
 
 ## Credits
 
-Thanks to the amazing team at [@vlang](https://github.com/vlang) and their Discord channel.
+Thanks to the V team and the V community.
 
-Inspired by [robotgo](https://github.com/go-vgo/robotgo) and [pyautogui](https://github.com/asweigart/pyautogui).
+Inspired by [robotgo](https://github.com/go-vgo/robotgo) and
+[pyautogui](https://github.com/asweigart/pyautogui).
