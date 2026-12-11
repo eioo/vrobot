@@ -27,6 +27,7 @@ jobs:
         uses: vlang/setup-v@v1.4
         with:
           version: 0.5.3
+          path: ${{ runner.temp }}/vlang
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
