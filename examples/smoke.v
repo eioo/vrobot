@@ -15,8 +15,8 @@ fn main() {
 	vrobot.move_mouse(target_x, start.y)
 	mut moved := vrobot.mouse_pos()
 	mut attempts := 0
-	for attempts < 20 && (moved.x != target_x || moved.y != start.y) {
-		time.sleep(10 * time.millisecond)
+	for attempts < 100 && (moved.x != target_x || moved.y != start.y) {
+		time.sleep(20 * time.millisecond)
 		moved = vrobot.mouse_pos()
 		attempts++
 	}
