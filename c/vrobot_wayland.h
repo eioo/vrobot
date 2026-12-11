@@ -15,6 +15,8 @@ extern "C" {
 
 int vrobot_linux_pointer_move(int x, int y);
 int vrobot_linux_pointer_button(int button, int pressed);
+int vrobot_linux_keyboard_key(int keycode, int pressed);
+int vrobot_linux_keyboard_text(const char *text);
 int vrobot_linux_cursor_pos(int *x, int *y);
 int vrobot_linux_screen_size(int *width, int *height);
 int vrobot_linux_screen_bounds(int *x, int *y, int *width, int *height);

@@ -1,7 +1,8 @@
 # vrobot
 
 Cross-platform desktop automation for the [V programming language](https://vlang.io).
-Control the mouse and read screen information on Windows and KDE Plasma Wayland.
+Control the mouse and keyboard and read screen information on Windows and KDE
+Plasma Wayland.
 
 ![V](https://img.shields.io/badge/V-0.5.3%2B-blue)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20KDE%20Wayland-lightgrey)
@@ -9,11 +10,12 @@ Control the mouse and read screen information on Windows and KDE Plasma Wayland.
 
 ## Overview
 
-vrobot provides a small, dependency-free API for desktop automation:
+vrobot provides a small API for desktop automation:
 
 - Read and move the cursor.
 - Click, double-click, and drag with the left, right, or middle button.
 - Animate mouse movement with 31 easing functions.
+- Press individual keys, key combinations, and type text.
 - Read the screen size and the color of individual pixels.
 - Find colors and images anywhere on the screen.
 
@@ -31,13 +33,14 @@ to `ydotool`, `xdotool`, or similar tools.
 | Screen size | Yes | Yes |
 | Pixel color | Yes | Yes, requires KWin permission |
 | Color and image search | Yes | Yes, requires KWin permission |
-| Keyboard simulation | Planned | Planned |
+| Keyboard keys and combinations | Yes | Yes |
+| Typing text | Yes | Yes |
 
 ## Platform support
 
 | Platform | Status | Input | Screen |
 | --- | --- | --- | --- |
-| Windows 10/11 | Supported | Win32 (`mouse_event`, `SetCursorPos`) | GDI |
+| Windows 10/11 | Supported | Win32 (`mouse_event`, `SetCursorPos`, `SendInput`) | GDI |
 | KDE Plasma 6 Wayland | Supported | KWin EIS + libei | KWin ScreenShot2 |
 | Other Wayland compositors | Not yet | — | — |
 | Linux X11 | Not yet | — | — |
@@ -51,15 +54,15 @@ system.
 
 ### Linux (KDE Plasma 6 Wayland)
 
-The Linux backend links against GLib/GIO and libei. Install the development
-packages before building:
+The Linux backend links against GLib/GIO, libei, and libxkbcommon. Install the
+development packages before building:
 
 ```sh
 # Debian / Ubuntu
-sudo apt install libei-dev libglib2.0-dev pkg-config
+sudo apt install libei-dev libglib2.0-dev libxkbcommon-dev pkg-config
 
 # Fedora
-sudo dnf install libei-devel glib2-devel pkgconf
+sudo dnf install libei-devel glib2-devel libxkbcommon-devel pkgconf
 ```
 
 The module uses V's `#pkgconfig` directive, so no manual linker flags are
@@ -108,6 +111,11 @@ fn main() {
 	// Drag from the current position to (150, 150).
 	vrobot.move_mouse(100, 100)
 	vrobot.drag(150, 150)
+
+	// Keyboard input.
+	vrobot.type_text('Hello, World!')
+	vrobot.press_key('a', 'ctrl')
+	vrobot.press_key('enter')
 }
 ```
 
@@ -128,6 +136,46 @@ Valid mouse buttons are `left`, `right`, and `middle`.
 | `double_click(button string)` | Performs two consecutive clicks. |
 | `drag(x int, y int)` | Holds the left button while moving to `(x, y)`. |
 | `drag_rel(offset_x int, offset_y int)` | Holds the left button while moving by an offset. |
+
+### Keyboard
+
+| Function | Description |
+| --- | --- |
+| `press_key(key string, modifiers ...string)` | Taps a key while holding optional modifiers. |
+| `key_down(key string, modifiers ...string)` | Holds a key and its modifiers down. |
+| `key_up(key string, modifiers ...string)` | Releases a key and its modifiers. |
+| `type_text(text string)` | Types a string. |
+
+`press_key` and `key_down` accept named keys such as `a`, `enter`, `tab`,
+`esc`, `backspace`, `delete`, `insert`, `home`, `end`, `pageup`, `pagedown`,
+`left`, `right`, `up`, `down`, `space`, `f1` through `f24`, numpad keys, and
+media keys. Single ASCII printable characters work too, including uppercase
+letters and shifted symbols. Use `type_text` for arbitrary Unicode.
+
+Modifiers are `ctrl`, `shift`, `alt`, and `cmd` (the Windows/Super key). Use
+`ctrl_r`, `shift_r`, `alt_r`, or `cmd_r` for the right-hand variants. Modifiers
+can be passed directly or as extra strings:
+
+```v
+vrobot.press_key('c', 'ctrl')          // Ctrl+C
+vrobot.press_key('t', 'ctrl', 'shift') // Ctrl+Shift+T
+vrobot.press_key('A')                  // Shift+A
+vrobot.press_key('enter')
+
+vrobot.key_down('shift')
+vrobot.key_down('a')
+vrobot.key_up('a')
+vrobot.key_up('shift')
+```
+
+Shifted symbol keys on Linux follow the US layout. Use `type_text` when the
+active layout maps a symbol differently.
+
+`type_text` is layout-aware and supports Unicode. On Linux it uses the EIS text
+device when the compositor provides one and otherwise types through the active
+XKB keymap. On Windows it sends Unicode `SendInput` events. Newline, tab,
+backspace, and Escape are sent as key presses. Use `press_key` for other named
+keys.
 
 ### Screen
 
@@ -195,8 +243,9 @@ name causes a panic.
 ### KWin screenshot permission
 
 KWin restricts `org.kde.KWin.ScreenShot2` to authorized executables. Cursor
-movement, clicks, `mouse_pos()`, `screen_size()`, and `screen_bounds()` work
-without permission. `pixel_color()` and the locate functions require it.
+movement, clicks, keyboard input, `mouse_pos()`, `screen_size()`, and
+`screen_bounds()` work without permission. `pixel_color()` and the locate
+functions require it.
 
 Create a desktop file whose `Exec` points to the executable that uses vrobot:
 
@@ -223,6 +272,10 @@ The script builds the executable if needed, writes the desktop file under
 
 - Input injection uses KWin's EIS endpoint. GNOME, wlroots compositors, and X11
   use different protocols and are not supported yet.
+- Keyboard text typing follows the active layout. On older KWin versions
+  without the EIS text capability, vrobot types through the keyboard keymap;
+  characters missing from that layout, or only reachable through a fifth-level
+  modifier, cannot be typed.
 - `screen_size()` returns the size of the largest output. Use `screen_bounds()`
   for the combined workspace. Mouse coordinates are global logical coordinates.
 - `pixel_color()` and the locate functions capture a real KWin screenshot, so
@@ -251,7 +304,9 @@ color and clicking:
 ```
 
 The smoke test moves the cursor by 20 pixels and restores it. `--pixel` and
-`--locate` require the KWin permission described above.
+`--locate` require the KWin permission described above. Keyboard injection is
+not part of the smoke script because it types into the focused window; test it
+manually in a text editor.
 
 To test image matching, pass a template captured from the same screen:
 
@@ -261,7 +316,7 @@ VROBOT_TEST_IMAGE=/path/to/template.png ./scripts/test-wayland.sh --locate
 
 ## Roadmap
 
-- [ ] Keyboard simulation and hooks
+- [ ] Global keyboard hooks
 - [ ] GNOME Wayland support
 - [ ] wlroots Wayland support (Sway, Hyprland, ...)
 - [ ] Linux X11 support
