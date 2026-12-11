@@ -44,6 +44,10 @@ jobs:
       - name: Run unit tests
         run: v test .
 
+      - name: Run C unit tests
+        if: runner.os == 'Linux'
+        run: ./scripts/test-c.sh
+
       - name: Build smoke test (Linux)
         if: runner.os == 'Linux'
         run: v -o /tmp/vrobot-smoke examples/smoke.v

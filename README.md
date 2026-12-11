@@ -181,7 +181,7 @@ keys.
 
 | Function | Description |
 | --- | --- |
-| `screen_size() Size` | Returns the size of the largest screen in pixels. |
+| `screen_size() Size` | Returns the largest output on Linux and the primary screen on Windows, in pixels. |
 | `screen_bounds() Rect` | Returns the combined bounds of all screens. |
 | `pixel_color(x int, y int) Color` | Returns the color of the pixel at `(x, y)`. |
 
@@ -284,6 +284,9 @@ The script builds the executable if needed, writes the desktop file under
   area is known.
 - Image matching only finds images at their original scale. On HiDPI outputs,
   capture the template at the same scale as the screen.
+- Screenshot decoding supports the QImage formats KWin currently emits:
+  RGB32/ARGB32, RGB888, RGBX8888/RGBA8888, and Grayscale8. Other formats fail
+  with a clear error instead of producing wrong colors.
 
 ## Testing
 
@@ -291,6 +294,12 @@ Unit tests run on any platform:
 
 ```sh
 v test .
+```
+
+The screenshot decoder has a small C test suite:
+
+```sh
+./scripts/test-c.sh
 ```
 
 The Linux smoke test checks screen size, cursor movement, and optionally pixel

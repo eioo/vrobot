@@ -17,7 +17,10 @@ pub fn pixel_color(x int, y int) Color {
 	}
 
 	pixel := C.GetPixel(hdc, x, y)
-	C.ReleaseDC(C.GetDesktopWindow(), hdc)
+	C.ReleaseDC(C.NULL, hdc)
+	if pixel == -1 {
+		panic('Could not read the pixel at ${x}, ${y}')
+	}
 
 	return Color{
 		r: get_r_value(pixel)

@@ -1,4 +1,5 @@
 import os
+import time
 import vrobot
 
 fn main() {
@@ -12,7 +13,13 @@ fn main() {
 	// Move a little and put the cursor back where it was.
 	target_x := if start.x > 20 { start.x - 20 } else { start.x + 20 }
 	vrobot.move_mouse(target_x, start.y)
-	moved := vrobot.mouse_pos()
+	mut moved := vrobot.mouse_pos()
+	mut attempts := 0
+	for attempts < 20 && (moved.x != target_x || moved.y != start.y) {
+		time.sleep(10 * time.millisecond)
+		moved = vrobot.mouse_pos()
+		attempts++
+	}
 	assert moved.x == target_x && moved.y == start.y
 	vrobot.move_mouse(start.x, start.y)
 	println('move: ok')

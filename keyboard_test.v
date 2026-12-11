@@ -1,5 +1,11 @@
 module vrobot
 
+fn require_key(name string) KeySpec {
+	spec, status := key_spec(name)
+	assert status == .found
+	return spec
+}
+
 fn test_normalize_modifier_aliases() {
 	assert normalize_modifier(' Control ') == 'ctrl'
 	assert normalize_modifier('left_shift') == 'shift'
@@ -9,9 +15,21 @@ fn test_normalize_modifier_aliases() {
 	assert normalize_modifier('rwin') == 'cmd_r'
 }
 
+fn test_key_table_has_no_duplicate_names() {
+	mut seen := map[string]bool{}
+	for def in key_defs {
+		assert !seen[def.name]
+		seen[def.name] = true
+		for alias in def.aliases {
+			assert !seen[alias]
+			seen[alias] = true
+		}
+	}
+}
+
 fn test_key_sequence_combination() {
 	codes := key_sequence('c', ['ctrl'])
-	key, _ := key_spec('c')
+	key := require_key('c')
 	assert codes.len == 2
 	assert codes[0] == modifier_code('ctrl')
 	assert codes[1] == key.code
@@ -19,7 +37,7 @@ fn test_key_sequence_combination() {
 
 fn test_key_sequence_implicit_shift() {
 	codes := key_sequence('A', [])
-	key, _ := key_spec('A')
+	key := require_key('A')
 	assert codes.len == 2
 	assert codes[0] == modifier_code('shift')
 	assert codes[1] == key.code
@@ -27,7 +45,7 @@ fn test_key_sequence_implicit_shift() {
 
 fn test_key_sequence_shifted_symbol() {
 	codes := key_sequence('!', [])
-	key, _ := key_spec('!')
+	key := require_key('!')
 	assert codes.len == 2
 	assert codes[0] == modifier_code('shift')
 	assert codes[1] == key.code
@@ -61,29 +79,47 @@ fn test_named_modifier_key() {
 	assert codes[0] == modifier_code('shift_r')
 }
 
-fn test_common_named_keys_exist() {
+fn test_key_aliases_resolve_to_same_code() {
+	assert require_key('escape').code == require_key('esc').code
+	assert require_key('pgup').code == require_key('pageup').code
+	assert require_key('pgdn').code == require_key('pagedown').code
+	assert require_key('printscreen').code == require_key('print').code
+	assert require_key('numpad_5').code == require_key('num5').code
+	assert require_key('numlock').code == require_key('num_lock').code
+	assert require_key('super').code == require_key('cmd').code
+}
+
+fn test_core_keys_supported() {
 	for name in ['esc', 'enter', 'tab', 'space', 'backspace', 'delete', 'insert', 'home', 'end',
 		'pageup', 'pagedown', 'left', 'right', 'up', 'down', 'f1', 'f12', 'f24', 'num0', 'num9',
 		'audio_mute', 'audio_vol_up', 'audio_next', 'right_shift', 'right_ctrl', 'right_alt',
 		'right_win'] {
-		spec, ok := key_spec(name)
-		assert ok
+		spec := require_key(name)
 		assert spec.code > 0
+	}
+}
+
+fn test_platform_only_key_status() {
+	$if windows {
+		_, status := key_spec('audio_rewind')
+		assert status == .unsupported
 	}
 }
 
 fn test_printable_characters_exist() {
 	for key in ['a', 'Z', '0', '!', '?', ' '] {
-		_, ok := key_spec(key)
-		assert ok
+		spec, status := key_spec(key)
+		assert status == .found
+		assert spec.code > 0
 	}
 	assert key_sequence(' ', []).len == 1
 }
 
 fn test_control_characters_exist() {
 	for key in ['\t', '\n', '\r', '\b', '\x1b', '\x7f'] {
-		_, ok := key_spec(key)
-		assert ok
+		spec, status := key_spec(key)
+		assert status == .found
+		assert spec.code > 0
 	}
 }
 

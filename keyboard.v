@@ -46,15 +46,22 @@ pub fn type_text(text string) {
 }
 
 struct KeySpec {
-	code  int
-	shift bool
-	ctrl  bool
-	alt   bool
+	code      int
+	modifiers []string
+}
+
+enum KeyStatus {
+	found
+	unknown
+	unsupported
 }
 
 fn key_sequence(key string, modifiers []string) []int {
-	spec, ok := key_spec(key)
-	if !ok {
+	spec, status := key_spec(key)
+	if status == .unsupported {
+		panic('vrobot: key is not supported on this platform: ${key}')
+	}
+	if status != .found {
 		panic('vrobot: unknown key: ${key}')
 	}
 
@@ -67,14 +74,10 @@ fn key_sequence(key string, modifiers []string) []int {
 		mods << mod
 	}
 
-	if spec.shift && !has_modifier(mods, 'shift') {
-		mods << 'shift'
-	}
-	if spec.ctrl && !has_modifier(mods, 'ctrl') {
-		mods << 'ctrl'
-	}
-	if spec.alt && !has_modifier(mods, 'alt') {
-		mods << 'alt'
+	for implicit in spec.modifiers {
+		if !has_modifier(mods, implicit) {
+			mods << implicit
+		}
 	}
 
 	mut codes := []int{}
@@ -93,22 +96,63 @@ fn key_sequence(key string, modifiers []string) []int {
 	return codes
 }
 
-fn normalize_modifier(name string) string {
-	return match name.trim_space().to_lower() {
-		'ctrl', 'control', 'ctrl_l', 'ctrll', 'left_ctrl' { 'ctrl' }
-		'ctrl_r', 'ctrlr', 'right_ctrl' { 'ctrl_r' }
-		'shift', 'shift_l', 'shiftl', 'left_shift' { 'shift' }
-		'shift_r', 'shiftr', 'right_shift' { 'shift_r' }
-		'alt', 'alt_l', 'altl', 'left_alt' { 'alt' }
-		'alt_r', 'altr', 'right_alt', 'altgr' { 'alt_r' }
-		'cmd', 'command', 'cmd_l', 'cmdl', 'super', 'meta', 'win', 'left_win' { 'cmd' }
-		'cmd_r', 'cmdr', 'right_win', 'rwin' { 'cmd_r' }
-		else { name.trim_space().to_lower() }
+fn key_spec(key string) (KeySpec, KeyStatus) {
+	runes := key.runes()
+	if runes.len == 1 {
+		return char_key_spec(runes[0])
 	}
+
+	raw := key.trim_space()
+	if raw == '' {
+		return KeySpec{}, .unknown
+	}
+
+	raw_runes := raw.runes()
+	if raw_runes.len == 1 {
+		return char_key_spec(raw_runes[0])
+	}
+
+	def := find_key(raw.to_lower()) or { return KeySpec{}, .unknown }
+	code := platform_key_code(def)
+	if code <= 0 {
+		return KeySpec{}, .unsupported
+	}
+	return KeySpec{
+		code:      code
+		modifiers: def.modifiers
+	}, .found
+}
+
+fn char_key_spec(r rune) (KeySpec, KeyStatus) {
+	spec, ok := platform_char_spec(r)
+	if !ok {
+		return KeySpec{}, .unknown
+	}
+	return spec, .found
+}
+
+fn normalize_modifier(name string) string {
+	raw := name.trim_space().to_lower()
+	if def := find_key(raw) {
+		if def.modifier {
+			return def.name
+		}
+	}
+	return raw
 }
 
 fn is_modifier(mod string) bool {
-	return mod in ['ctrl', 'ctrl_r', 'shift', 'shift_r', 'alt', 'alt_r', 'cmd', 'cmd_r']
+	def := find_key(mod) or { return false }
+	return def.modifier
+}
+
+fn modifier_code(mod string) int {
+	def := find_key(mod) or { panic('vrobot: unknown modifier: ${mod}') }
+	code := platform_key_code(def)
+	if code <= 0 {
+		panic('vrobot: modifier is not supported on this platform: ${mod}')
+	}
+	return code
 }
 
 fn has_modifier(modifiers []string, family string) bool {

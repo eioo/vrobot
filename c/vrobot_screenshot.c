@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 
 #include "vrobot_wayland.h"
+#include "vrobot_image.h"
 #include "vrobot_internal.h"
 
 #include <errno.h>
@@ -8,13 +9,10 @@
 #include <gio/gio.h>
 #include <gio/gunixfdlist.h>
 #include <poll.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-
-#define VROBOT_KWIN_SERVICE "org.kde.KWin"
-#define VROBOT_SCREENSHOT_PATH "/org/kde/KWin/ScreenShot2"
-#define VROBOT_SCREENSHOT_INTERFACE "org.kde.KWin.ScreenShot2"
 
 typedef struct {
     unsigned char *pixels;
@@ -56,10 +54,14 @@ static int read_fully(int fd, unsigned char *buffer, size_t length)
             .events = POLLIN,
         };
         const int ready = poll(&poll_fd, 1, 5000);
-        if (ready < 0 && errno == EINTR) {
-            continue;
+        if (ready < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            vrobot_set_error("cannot poll a KWin screenshot: %s", strerror(errno));
+            return -1;
         }
-        if (ready <= 0) {
+        if (ready == 0) {
             vrobot_set_error("timed out while reading a KWin screenshot");
             return -1;
         }
@@ -81,9 +83,46 @@ static int read_fully(int fd, unsigned char *buffer, size_t length)
     return 0;
 }
 
+static void set_screenshot_error(GError *error)
+{
+    gboolean unauthorized = FALSE;
+    if (error && g_dbus_error_is_remote_error(error)) {
+        gchar *remote = g_dbus_error_get_remote_error(error);
+        unauthorized = remote && g_str_has_suffix(remote, "NoAuthorized");
+        g_free(remote);
+    }
+
+    if (unauthorized) {
+        vrobot_set_error("KWin does not allow this executable to take screenshots; install a "
+                         ".desktop file with Exec pointing to this executable and "
+                         "X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2");
+    } else {
+        vrobot_set_error("cannot take a KWin screenshot: %s",
+                         error ? error->message : "unknown error");
+    }
+    g_clear_error(&error);
+}
+
+static const char *image_status_message(VrobotImageStatus status)
+{
+    switch (status) {
+    case VROBOT_IMAGE_UNSUPPORTED_FORMAT:
+        return "unsupported image format";
+    case VROBOT_IMAGE_INVALID_STRIDE:
+        return "invalid image stride";
+    case VROBOT_IMAGE_INVALID_SIZE:
+        return "invalid image size";
+    case VROBOT_IMAGE_OUT_OF_MEMORY:
+        return "out of memory";
+    case VROBOT_IMAGE_OK:
+        break;
+    }
+    return "unknown error";
+}
+
 /*
- * CaptureArea returns a QImage in a platform pixel format. Most formats are
- * 32-bit BGRA; RGB888 and RGBA8888 are also common.
+ * CaptureArea returns a QImage in a platform pixel format. KWin usually emits
+ * 32-bit BGRA, but RGB888, RGBX8888, RGBA8888, and Grayscale8 are also possible.
  */
 static int capture_area_raw(int x, int y, int width, int height, VrobotCapture *capture)
 {
@@ -113,24 +152,15 @@ static int capture_area_raw(int x, int y, int width, int height, VrobotCapture *
     }
 
     GVariant *options = g_variant_new_array(G_VARIANT_TYPE("{sv}"), NULL, 0);
-    GVariant *reply = g_dbus_connection_call_with_unix_fd_list_sync(
-        vrobot_state.bus, VROBOT_KWIN_SERVICE, VROBOT_SCREENSHOT_PATH, VROBOT_SCREENSHOT_INTERFACE,
-        "CaptureArea", g_variant_new("(iiuu@a{sv}h)", x, y, (guint32)width, (guint32)height,
-                                     options, handle),
-        G_VARIANT_TYPE("(a{sv})"), G_DBUS_CALL_FLAGS_NONE, 10000, fd_list, NULL, NULL, &error);
+    GVariant *reply = vrobot_dbus_call_with_fd_list(
+        VROBOT_KWIN_SERVICE, VROBOT_SCREENSHOT_PATH, VROBOT_SCREENSHOT_INTERFACE, "CaptureArea",
+        g_variant_new("(iiuu@a{sv}h)", x, y, (guint32)width, (guint32)height, options, handle),
+        G_VARIANT_TYPE("(a{sv})"), G_DBUS_CALL_FLAGS_NONE, 10000, fd_list, NULL, &error);
     g_object_unref(fd_list);
     close(pipe_fds[1]);
 
     if (!reply) {
-        if (error && strstr(error->message, "NoAuthorized")) {
-            vrobot_set_error("KWin does not allow this executable to take screenshots; install a "
-                             ".desktop file with Exec pointing to this executable and "
-                             "X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2");
-        } else {
-            vrobot_set_error("cannot take a KWin screenshot: %s",
-                             error ? error->message : "unknown error");
-        }
-        g_clear_error(&error);
+        set_screenshot_error(error);
         close(pipe_fds[0]);
         return -1;
     }
@@ -150,7 +180,14 @@ static int capture_area_raw(int x, int y, int width, int height, VrobotCapture *
         return -1;
     }
 
-    const size_t length = (size_t)capture->stride * (size_t)capture->height;
+    const size_t stride = (size_t)capture->stride;
+    const size_t rows = (size_t)capture->height;
+    if (rows > SIZE_MAX / stride) {
+        vrobot_set_error("KWin returned an oversized screenshot");
+        close(pipe_fds[0]);
+        return -1;
+    }
+    const size_t length = stride * rows;
     capture->pixels = malloc(length);
     if (!capture->pixels) {
         vrobot_set_error("out of memory while reading a KWin screenshot");
@@ -168,57 +205,6 @@ static int capture_area_raw(int x, int y, int width, int height, VrobotCapture *
     return 0;
 }
 
-static unsigned char *capture_to_rgba(const VrobotCapture *capture)
-{
-    const size_t length = (size_t)capture->width * (size_t)capture->height * 4;
-    unsigned char *rgba = malloc(length);
-    if (!rgba) {
-        vrobot_set_error("out of memory while converting a KWin screenshot");
-        return NULL;
-    }
-
-    for (int y = 0; y < capture->height; y++) {
-        const unsigned char *src = capture->pixels + (size_t)y * (size_t)capture->stride;
-        unsigned char *dst = rgba + (size_t)y * (size_t)capture->width * 4;
-
-        switch (capture->format) {
-        case 13: /* QImage::Format_RGB888 */
-            for (int x = 0; x < capture->width; x++) {
-                dst[x * 4] = src[x * 3];
-                dst[x * 4 + 1] = src[x * 3 + 1];
-                dst[x * 4 + 2] = src[x * 3 + 2];
-                dst[x * 4 + 3] = 255;
-            }
-            break;
-        case 16: /* QImage::Format_RGBX8888 */
-        case 17: /* QImage::Format_RGBA8888 */
-        case 18: /* QImage::Format_RGBA8888_Premultiplied */
-            memcpy(dst, src, (size_t)capture->width * 4);
-            for (int x = 0; x < capture->width; x++) {
-                dst[x * 4 + 3] = 255;
-            }
-            break;
-        case 24: /* QImage::Format_Grayscale8 */
-            for (int x = 0; x < capture->width; x++) {
-                dst[x * 4] = src[x];
-                dst[x * 4 + 1] = src[x];
-                dst[x * 4 + 2] = src[x];
-                dst[x * 4 + 3] = 255;
-            }
-            break;
-        default: /* 32-bit BGRA, including Format_RGB32 and Format_ARGB32 */
-            for (int x = 0; x < capture->width; x++) {
-                dst[x * 4] = src[x * 4 + 2];
-                dst[x * 4 + 1] = src[x * 4 + 1];
-                dst[x * 4 + 2] = src[x * 4];
-                dst[x * 4 + 3] = 255;
-            }
-            break;
-        }
-    }
-    return rgba;
-}
-
 unsigned char *vrobot_linux_capture_area(int x, int y, int width, int height,
                                          int *out_width, int *out_height, double *out_scale)
 {
@@ -232,12 +218,19 @@ unsigned char *vrobot_linux_capture_area(int x, int y, int width, int height,
         return NULL;
     }
 
-    unsigned char *rgba = capture_to_rgba(&capture);
+    unsigned char *rgba = NULL;
+    const VrobotImageStatus status = vrobot_image_to_rgba(
+        capture.width, capture.height, capture.stride, capture.format, capture.pixels, &rgba);
     const int captured_width = capture.width;
     const int captured_height = capture.height;
     const double scale = capture.scale;
+    const int format = capture.format;
+    const int stride = capture.stride;
     free(capture.pixels);
-    if (!rgba) {
+
+    if (status != VROBOT_IMAGE_OK) {
+        vrobot_set_error("cannot decode a KWin screenshot (format %d, stride %d): %s", format,
+                         stride, image_status_message(status));
         return NULL;
     }
 

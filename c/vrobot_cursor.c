@@ -5,12 +5,9 @@
 
 #include <gio/gio.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-
-#define VROBOT_KWIN_SERVICE "org.kde.KWin"
-#define VROBOT_SCRIPTING_PATH "/Scripting"
-#define VROBOT_SCRIPTING_INTERFACE "org.kde.kwin.Scripting"
 
 static guint cursor_name_counter;
 static int cursor_x;
@@ -18,9 +15,17 @@ static int cursor_y;
 static gboolean cursor_ready;
 
 static void cursor_report(GDBusConnection *connection, const gchar *sender, const gchar *object_path,
-                          const gchar *interface_name, const gchar *method_name, GVariant *parameters,
-                          GDBusMethodInvocation *invocation, gpointer user_data)
+                          const gchar *interface_name, const gchar *method_name,
+                          GVariant *parameters, GDBusMethodInvocation *invocation,
+                          gpointer user_data)
 {
+    (void)connection;
+    (void)sender;
+    (void)object_path;
+    (void)interface_name;
+    (void)method_name;
+    (void)user_data;
+
     const char *text = NULL;
     g_variant_get(parameters, "(&s)", &text);
     if (sscanf(text, "%d %d", &cursor_x, &cursor_y) == 2) {
@@ -34,14 +39,16 @@ static const GDBusInterfaceVTable cursor_vtable = {
 };
 
 static void call_and_unref(const char *service, const char *path, const char *interface,
-                           const char *method, GVariant *parameters, const GVariantType *reply_type)
+                           const char *method, GVariant *parameters,
+                           const GVariantType *reply_type)
 {
-    GVariant *reply = g_dbus_connection_call_sync(vrobot_state.bus, service, path, interface,
-                                                  method, parameters, reply_type,
-                                                  G_DBUS_CALL_FLAGS_NONE, 5000, NULL, NULL);
+    GError *error = NULL;
+    GVariant *reply = vrobot_dbus_call(service, path, interface, method, parameters, reply_type,
+                                       G_DBUS_CALL_FLAGS_NONE, 5000, &error);
     if (reply) {
         g_variant_unref(reply);
     }
+    g_clear_error(&error);
 }
 
 static int run_cursor_script(const char *name, const char *path, const char *xml,
@@ -57,7 +64,7 @@ static int run_cursor_script(const char *name, const char *path, const char *xml
     }
 
     const guint registration = g_dbus_connection_register_object(
-        vrobot_state.bus, path, node->interfaces[0], &cursor_vtable, NULL, NULL, &error);
+        vrobot_state.core.bus, path, node->interfaces[0], &cursor_vtable, NULL, NULL, &error);
     if (registration == 0) {
         vrobot_set_error("cannot register the cursor D-Bus object: %s",
                          error ? error->message : "unknown error");
@@ -66,10 +73,10 @@ static int run_cursor_script(const char *name, const char *path, const char *xml
         return -1;
     }
 
-    GVariant *reply = g_dbus_connection_call_sync(
-        vrobot_state.bus, "org.freedesktop.DBus", "/org/freedesktop/DBus",
-        "org.freedesktop.DBus", "RequestName", g_variant_new("(su)", name, 4u),
-        G_VARIANT_TYPE("(u)"), G_DBUS_CALL_FLAGS_NONE, 5000, NULL, &error);
+    GVariant *reply = vrobot_dbus_call(
+        "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName",
+        g_variant_new("(su)", name, 4u), G_VARIANT_TYPE("(u)"), G_DBUS_CALL_FLAGS_NONE, 5000,
+        &error);
     guint32 request_result = 0;
     if (reply) {
         g_variant_get(reply, "(u)", &request_result);
@@ -79,17 +86,17 @@ static int run_cursor_script(const char *name, const char *path, const char *xml
         vrobot_set_error("cannot own the cursor D-Bus name: %s",
                          error ? error->message : "name is already taken");
         g_clear_error(&error);
-        g_dbus_connection_unregister_object(vrobot_state.bus, registration);
+        g_dbus_connection_unregister_object(vrobot_state.core.bus, registration);
         g_dbus_node_info_unref(node);
         return -1;
     }
 
     int result = -1;
     gchar *plugin = g_strdup_printf("vrobot-cursor-%d-%u", getpid(), cursor_name_counter);
-    GVariant *load_reply = g_dbus_connection_call_sync(
-        vrobot_state.bus, VROBOT_KWIN_SERVICE, VROBOT_SCRIPTING_PATH, VROBOT_SCRIPTING_INTERFACE,
-        "loadScript", g_variant_new("(ss)", script_path, plugin), G_VARIANT_TYPE("(i)"),
-        G_DBUS_CALL_FLAGS_NONE, 5000, NULL, &error);
+    GVariant *load_reply = vrobot_dbus_call(
+        VROBOT_KWIN_SERVICE, VROBOT_SCRIPTING_PATH, VROBOT_SCRIPTING_INTERFACE, "loadScript",
+        g_variant_new("(ss)", script_path, plugin), G_VARIANT_TYPE("(i)"),
+        G_DBUS_CALL_FLAGS_NONE, 5000, &error);
     gint32 script_id = -1;
     if (load_reply) {
         g_variant_get(load_reply, "(i)", &script_id);
@@ -102,10 +109,9 @@ static int run_cursor_script(const char *name, const char *path, const char *xml
         goto cleanup;
     }
 
-    GVariant *start_reply = g_dbus_connection_call_sync(
-        vrobot_state.bus, VROBOT_KWIN_SERVICE, VROBOT_SCRIPTING_PATH, VROBOT_SCRIPTING_INTERFACE,
-        "start", g_variant_new("()"), G_VARIANT_TYPE("()"), G_DBUS_CALL_FLAGS_NONE, 5000, NULL,
-        &error);
+    GVariant *start_reply = vrobot_dbus_call(
+        VROBOT_KWIN_SERVICE, VROBOT_SCRIPTING_PATH, VROBOT_SCRIPTING_INTERFACE, "start",
+        g_variant_new("()"), G_VARIANT_TYPE("()"), G_DBUS_CALL_FLAGS_NONE, 5000, &error);
     if (!start_reply) {
         vrobot_set_error("KWin could not start the cursor script: %s",
                          error ? error->message : "unknown error");
@@ -138,7 +144,7 @@ cleanup:
     g_main_context_iteration(NULL, FALSE);
     call_and_unref("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
                    "ReleaseName", g_variant_new("(s)", name), G_VARIANT_TYPE("(u)"));
-    g_dbus_connection_unregister_object(vrobot_state.bus, registration);
+    g_dbus_connection_unregister_object(vrobot_state.core.bus, registration);
     g_dbus_node_info_unref(node);
     return result;
 }
