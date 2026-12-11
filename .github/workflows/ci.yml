@@ -24,7 +24,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install V
-        uses: vlang/setup-v@v1.4
+        uses: vlang/setup-v@v1.7
         with:
           version: 0.5.3
           path: ${{ runner.temp }}/vlang
