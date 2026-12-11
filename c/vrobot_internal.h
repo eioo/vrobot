@@ -26,12 +26,10 @@ typedef struct {
     struct ei *ei;
     struct ei_device *pointer;
     struct ei_device *keyboard;
-    struct ei_device *text;
     guint sequence;
     gboolean connected;
     gboolean pointer_ready;
     gboolean keyboard_ready;
-    gboolean text_ready;
 } VrobotEis;
 
 typedef struct {
@@ -76,7 +74,6 @@ GVariant *vrobot_dbus_call_with_fd_list(const char *service, const char *path,
                                         GError **error);
 
 /* EIS lifecycle, shared with the pointer, keyboard, and screen modules. */
-int vrobot_eis_ensure_connected(void);
 int vrobot_eis_ensure_pointer(void);
 int vrobot_eis_ensure_keyboard(void);
 void vrobot_eis_pump(void);

@@ -36,8 +36,8 @@ pub fn key_up(key string, modifiers ...string) {
 	}
 }
 
-// type_text types a string. On Linux the active XKB keymap is used when the
-// compositor has no EIS text device; on Windows Unicode input is used.
+// type_text types a string. On Linux the active XKB keymap is used; on Windows
+// Unicode input is used.
 pub fn type_text(text string) {
 	if text == '' {
 		return

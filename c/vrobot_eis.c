@@ -17,11 +17,9 @@ static void reset_input(void)
     vrobot_state.eis.ei = NULL;
     vrobot_state.eis.pointer = NULL;
     vrobot_state.eis.keyboard = NULL;
-    vrobot_state.eis.text = NULL;
     vrobot_state.eis.connected = FALSE;
     vrobot_state.eis.pointer_ready = FALSE;
     vrobot_state.eis.keyboard_ready = FALSE;
-    vrobot_state.eis.text_ready = FALSE;
 }
 
 static void clear_device(struct ei_device *device)
@@ -35,10 +33,6 @@ static void clear_device(struct ei_device *device)
         vrobot_state.eis.keyboard_ready = FALSE;
         vrobot_keyboard_reset_xkb();
     }
-    if (device == vrobot_state.eis.text) {
-        vrobot_state.eis.text = NULL;
-        vrobot_state.eis.text_ready = FALSE;
-    }
 }
 
 static void pause_device(struct ei_device *device)
@@ -49,9 +43,6 @@ static void pause_device(struct ei_device *device)
     if (device == vrobot_state.eis.keyboard) {
         vrobot_state.eis.keyboard_ready = FALSE;
     }
-    if (device == vrobot_state.eis.text) {
-        vrobot_state.eis.text_ready = FALSE;
-    }
 }
 
 static void handle_event(struct ei_event *event)
@@ -61,7 +52,7 @@ static void handle_event(struct ei_event *event)
         struct ei_seat *seat = ei_event_get_seat(event);
         ei_seat_bind_capabilities(seat, EI_DEVICE_CAP_POINTER_ABSOLUTE, EI_DEVICE_CAP_POINTER,
                                   EI_DEVICE_CAP_BUTTON, EI_DEVICE_CAP_SCROLL, EI_DEVICE_CAP_KEYBOARD,
-                                  EI_DEVICE_CAP_TEXT, NULL);
+                                  NULL);
         break;
     }
     case EI_EVENT_DEVICE_ADDED: {
@@ -72,9 +63,6 @@ static void handle_event(struct ei_event *event)
         }
         if (ei_device_has_capability(device, EI_DEVICE_CAP_KEYBOARD)) {
             vrobot_state.eis.keyboard = device;
-        }
-        if (ei_device_has_capability(device, EI_DEVICE_CAP_TEXT)) {
-            vrobot_state.eis.text = device;
         }
         break;
     }
@@ -87,10 +75,6 @@ static void handle_event(struct ei_event *event)
         }
         if (device == vrobot_state.eis.keyboard) {
             vrobot_state.eis.keyboard_ready = TRUE;
-            matched = TRUE;
-        }
-        if (device == vrobot_state.eis.text) {
-            vrobot_state.eis.text_ready = TRUE;
             matched = TRUE;
         }
         if (matched) {
@@ -114,10 +98,8 @@ static void handle_event(struct ei_event *event)
         vrobot_state.eis.connected = FALSE;
         vrobot_state.eis.pointer = NULL;
         vrobot_state.eis.keyboard = NULL;
-        vrobot_state.eis.text = NULL;
         vrobot_state.eis.pointer_ready = FALSE;
         vrobot_state.eis.keyboard_ready = FALSE;
-        vrobot_state.eis.text_ready = FALSE;
         vrobot_keyboard_reset_xkb();
         break;
     default:
@@ -232,11 +214,6 @@ static int wait_for(gboolean *ready, const char *description)
         return -1;
     }
     return 0;
-}
-
-int vrobot_eis_ensure_connected(void)
-{
-    return ensure_ei();
 }
 
 int vrobot_eis_ensure_pointer(void)

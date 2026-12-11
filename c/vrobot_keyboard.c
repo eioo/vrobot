@@ -233,60 +233,12 @@ static int type_text_with_keymap(const char *text)
     return 0;
 }
 
-static gboolean has_control_characters(const char *text)
-{
-    for (const char *next = text; *next;) {
-        const gunichar codepoint = g_utf8_get_char(next);
-        next = g_utf8_next_char(next);
-        switch (codepoint) {
-        case '\n':
-        case '\r':
-        case '\t':
-        case '\b':
-        case 0x1b:
-        case 0x7f:
-            return TRUE;
-        default:
-            break;
-        }
-    }
-    return FALSE;
-}
-
 int vrobot_linux_keyboard_text(const char *text)
 {
     vrobot_clear_error();
     if (!text || !*text) {
         return 0;
     }
-    if (vrobot_eis_ensure_connected() < 0) {
-        return -1;
-    }
-    vrobot_eis_pump();
-
-    if (vrobot_state.eis.text_ready && vrobot_state.eis.text &&
-        !has_control_characters(text)) {
-        size_t remaining = strlen(text);
-        while (remaining > 0) {
-            /* ei_device_text_utf8_with_length() rejects chunks above 254 bytes. */
-            size_t length = remaining > 254 ? 254 : remaining;
-            while (length > 0 && length < remaining &&
-                   ((unsigned char)text[length] & 0xc0) == 0x80) {
-                length--;
-            }
-            if (length == 0) {
-                length = remaining > 254 ? 254 : remaining;
-            }
-            ei_device_text_utf8_with_length(vrobot_state.eis.text, text, length);
-            text += length;
-            remaining -= length;
-        }
-        return 0;
-    }
-
-    /* Older KWin versions do not expose the EIS text capability, and control
-     * characters need key events even when they do. Fall back to the keyboard
-     * keymap, which also makes typing layout-aware. */
     if (vrobot_eis_ensure_keyboard() < 0) {
         return -1;
     }

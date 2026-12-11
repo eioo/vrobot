@@ -171,9 +171,8 @@ vrobot.key_up('shift')
 Shifted symbol keys on Linux follow the US layout. Use `type_text` when the
 active layout maps a symbol differently.
 
-`type_text` is layout-aware and supports Unicode. On Linux it uses the EIS text
-device when the compositor provides one and otherwise types through the active
-XKB keymap. On Windows it sends Unicode `SendInput` events. Newline, tab,
+`type_text` is layout-aware and supports Unicode. On Linux it types through the
+active XKB keymap. On Windows it sends Unicode `SendInput` events. Newline, tab,
 backspace, and Escape are sent as key presses. Use `press_key` for other named
 keys.
 
@@ -272,10 +271,8 @@ The script builds the executable if needed, writes the desktop file under
 
 - Input injection uses KWin's EIS endpoint. GNOME, wlroots compositors, and X11
   use different protocols and are not supported yet.
-- Keyboard text typing follows the active layout. On older KWin versions
-  without the EIS text capability, vrobot types through the keyboard keymap;
-  characters missing from that layout, or only reachable through a fifth-level
-  modifier, cannot be typed.
+- Keyboard text typing follows the active layout. Characters missing from that
+  layout, or only reachable through a fifth-level modifier, cannot be typed.
 - `screen_size()` returns the size of the largest output. Use `screen_bounds()`
   for the combined workspace. Mouse coordinates are global logical coordinates.
 - `pixel_color()` and the locate functions capture a real KWin screenshot, so
